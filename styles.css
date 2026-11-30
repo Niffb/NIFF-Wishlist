@@ -1882,8 +1882,8 @@ body.is-authenticated .site-header {
   --border-hover: #B9C0C9;
   --accent: #16191D;
   --accent-text: #FFFFFF;
-  --gift: #2846C7;
-  --gift-hover: #1F37A3;
+  --gift: #16191D;
+  --gift-hover: #000000;
   --font-body: 'Instrument Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-display: 'Bricolage Grotesque', var(--font-body);
   --page: min(1280px, calc(100% - 64px));
@@ -1896,7 +1896,7 @@ body.is-authenticated .site-header {
   white-space: nowrap;
 }
 
-:focus-visible { outline: 2px solid var(--gift); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* Header */
 .site-header {
@@ -2078,7 +2078,7 @@ body.is-authenticated .site-header { border-bottom: none; }
   padding: 0.2rem 0.6rem;
 }
 
-.fab { background: var(--gift); color: #fff; box-shadow: 0 6px 20px rgba(40, 70, 199, 0.35); }
+.fab { background: var(--gift); color: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25); }
 .fab:hover { background: var(--gift-hover); }
 
 /* Phone */
@@ -2167,8 +2167,44 @@ body:not(.is-authenticated) #shopBtnOpen { display: none !important; }
   border: 2px dashed var(--border-hover);
   border-radius: 12px;
   font-weight: 600;
-  color: var(--gift);
+  color: var(--text);
   text-decoration: none;
   cursor: grab;
 }
 @media (max-width: 600px) { body.is-authenticated #shopBtnOpen { display: inline-flex; } }
+
+/* ============================================
+   Black and white only (no blue / green / red / yellow)
+   ============================================ */
+.claim-cta-yours { background: #16191D; }
+.claim-cta-yours .claim-cta-label { color: #fff; }
+.claim-cta-yours .btn-unclaim { color: #fff; border-color: rgba(255,255,255,0.5); background: transparent; }
+.claim-cta-yours .btn-unclaim:hover { background: #fff; color: #16191D; border-color: #fff; }
+.claim-cta-taken { background: var(--bg); }
+.btn-unclaim { color: var(--text); border: 1px solid var(--border-hover); background: #fff; }
+.btn-unclaim:hover { background: var(--text); color: #fff; border-color: var(--text); }
+.btn-claimed { background: var(--bg); color: var(--text-secondary); border: 1px solid var(--border); }
+.badge-claimed-icon { background: #fff; color: #16191D; }
+.badge-priority { background: #16191D; color: #fff; }
+.badge-price-drop { background: #fff; color: #16191D; border: 1px solid #16191D; }
+
+.btn-delete:hover, .btn-edit:hover, .btn-received:hover, .btn-unarchive:hover {
+  background: var(--text); color: #fff; border-color: var(--text);
+}
+.btn-unclaim-link:hover { color: var(--text); }
+.claim-popup-success .claim-popup-title { color: var(--text); }
+.claim-popup-success .claim-popup-close { background: var(--text); color: #fff; }
+.claim-popup-success .claim-popup-close:hover { background: #000; }
+.btn-claim-big::before { display: none; }
+
+.history-stat-value.drop { color: var(--text); }
+.history-tag.tag-drop, .history-tag.tag-increase, .history-tag.tag-initial {
+  background: var(--bg); color: var(--text); border: 1px solid var(--border);
+}
+
+/* Pop-ups: sentence case to match the rest of the site */
+.form-group label { text-transform: none; letter-spacing: 0; font-size: 0.85rem; font-weight: 500; color: var(--text-secondary); }
+.btn-submit, #guestNameSubmitBtn, .claim-popup-close {
+  text-transform: none; letter-spacing: 0; font-size: 0.95rem; font-weight: 600; border-radius: 10px;
+}
+.modal-title, .guest-name-title, .claim-popup-title { text-transform: none; letter-spacing: -0.01em; }

@@ -2659,7 +2659,6 @@
                 
                 const idToClaim = pendingClaimItemId;
                 closeGuestNameModal();
-                showToast(`Welcome, ${guestName}!`, false);
 
                 if (idToClaim) {
                     const itemToClaim = items.find(i => i.id === idToClaim);
@@ -2798,11 +2797,6 @@
         }
         const cameFromShopButton = !!pendingAdd;
         if (cameFromShopButton) processPendingAdd();
-
-        // Show guest name modal if visitor hasn't entered their name yet (and not admin)
-        if (!currentUser && !guestName && !cameFromShopButton) {
-            setTimeout(() => openGuestNameModal(), 600);
-        }
 
 
         startSupabaseKeepalive();
