@@ -34,6 +34,7 @@
     </div>
     <div class="header-actions">
       <button id="refreshPricesBtn" class="btn-refresh-prices" title="Check all items for daily price updates">Refresh prices</button>
+      <button id="shopBtnOpen" class="btn-share btn-shop" title="Add items from any shop">Shop button</button>
       <button id="shareBtn" class="btn-share" aria-label="Share Wishlist" title="Share Wishlist">Share</button>
       <button id="authBtn" class="btn-auth">Log in</button>
       <div id="userDisplay" class="user-display" style="display: none;">
@@ -284,6 +285,20 @@
   <div class="toast" id="toast">
     <span class="toast-text">Item removed</span>
     <button class="toast-undo" id="toastUndo">Undo</button>
+  </div>
+
+  <!-- Shop button (bookmarklet) -->
+  <div class="modal-overlay" id="shopModalOverlay">
+    <div class="modal auth-modal">
+      <div class="modal-header">
+        <h2 class="modal-title">Shop button</h2>
+        <button class="modal-close" id="shopModalClose" aria-label="Close">&times;</button>
+      </div>
+      <p class="auth-hint">For shops that block us. On a product page, tap this bookmark and it opens here with the photo, name and price.</p>
+      <a class="bookmarklet" id="bookmarkletLink" href="#" title="Drag me to your bookmarks bar">+ Niff's wishlist</a>
+      <p class="auth-hint">Computer: drag it to your bookmarks bar.<br>iPhone: copy it, bookmark any page, then edit that bookmark and paste over its address.</p>
+      <button type="button" class="btn-submit" id="copyBookmarkletBtn">Copy bookmark code</button>
+    </div>
   </div>
 
   <script src="app.js"></script>

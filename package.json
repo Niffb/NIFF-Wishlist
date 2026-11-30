@@ -1,24 +1,24 @@
 {
-  "name": "livs-site",
+  "name": "niff-wishlist",
   "version": "1.0.0",
   "description": "",
   "main": "app.js",
   "scripts": {
     "start": "node server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/*.test.js"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Niffb/Livwishlist.git"
+    "url": "git+https://github.com/Niffb/NIFF-Wishlist.git"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "commonjs",
   "bugs": {
-    "url": "https://github.com/Niffb/Livwishlist/issues"
+    "url": "https://github.com/Niffb/NIFF-Wishlist/issues"
   },
-  "homepage": "https://github.com/Niffb/Livwishlist#readme",
+  "homepage": "https://github.com/Niffb/NIFF-Wishlist#readme",
   "dependencies": {
     "cors": "^2.8.6",
     "express": "^5.2.1"

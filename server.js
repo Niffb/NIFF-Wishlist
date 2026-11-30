@@ -1,6 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const { scrape } = require('./lib/scrape');
+const { safeFetch, assertPublicUrl } = require('./lib/safe-fetch');
+const { refreshPrices } = require('./lib/refresh-prices');
 
 const app = express();
 const port = process.env.PORT || 3000;
@@ -98,6 +101,22 @@ function extractAmazonImages(html, targetUrl) {
 // ==========================================
 //  Server-side page fetcher (bypasses CORS)
 // ==========================================
+// ==========================================
+//  Product scraper: name, photo, price for one link
+// ==========================================
+app.get('/api/scrape', async (req, res) => {
+  const targetUrl = req.query.url;
+  if (!targetUrl || typeof targetUrl !== 'string') return res.status(400).json({ error: 'Missing url parameter' });
+  try { await assertPublicUrl(targetUrl); } catch (err) { return res.status(400).json({ error: err.message }); }
+  try {
+    res.json(await scrape(targetUrl));
+  } catch (err) {
+    console.error('[scrape] failed for', targetUrl, err.message);
+    res.status(502).json({ error: 'Could not read that page' });
+  }
+});
+
+// Older endpoint, kept for cached copies of app.js. Now SSRF-safe.
 app.get('/api/fetch-page', async (req, res) => {
   const targetUrl = req.query.url;
   if (!targetUrl) {
@@ -109,21 +128,11 @@ app.get('/api/fetch-page', async (req, res) => {
     let referer = '';
     try { referer = new URL(targetUrl).origin; } catch (e) {}
 
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 5000);
-
-    const response = await fetch(targetUrl, {
-      headers: {
-        ...BROWSER_HEADERS,
-        'Accept-Encoding': 'gzip, deflate, br',
-        'Referer': referer,
-        'DNT': '1',
-      },
-      redirect: 'follow',
-      signal: controller.signal,
+    await assertPublicUrl(targetUrl);
+    const response = await safeFetch(targetUrl, {
+      headers: { ...BROWSER_HEADERS, 'Referer': referer },
+      timeoutMs: 8000,
     });
-
-    clearTimeout(timeout);
 
     if (!response.ok) {
       console.error(`Upstream ${response.status} for ${targetUrl}`);
@@ -133,14 +142,9 @@ app.get('/api/fetch-page', async (req, res) => {
     let html = await response.text();
     console.log(`[Proxy] Fetched ${targetUrl} — ${html.length} chars`);
 
-    // --- Detect anti-bot/challenge pages ---
-    const lowerHtml = html.substring(0, 5000).toLowerCase();
-    const isAntiBot = [
-      'checking your browser', 'just a moment', 'ray id', 'cloudflare',
-      'challenge-platform', 'pardon our interruption', 'access denied',
-      'enable javascript', 'please wait', 'bot protection', 'captcha',
-      'security check', 'perimeterx', 'imperva', 'incapsula', 'distil',
-    ].some(p => lowerHtml.includes(p));
+    // --- Detect anti-bot/challenge pages (by title, not body words like "cloudflare") ---
+    const pageTitle = ((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || '').toLowerCase();
+    const isAntiBot = /just a moment|attention required|access denied|pardon our interruption|are you a robot|robot check|verify you are|security check|captcha|request blocked/.test(pageTitle);
 
     if (isAntiBot) {
       console.warn(`[Proxy] Anti-bot page detected for ${targetUrl}`);
@@ -471,174 +475,8 @@ app.get('/api/search-product', async (req, res) => {
 const SUPABASE_URL = process.env.SUPABASE_URL || 'https://teqefehtuesydtwimwqq.supabase.co';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRlcWVmZWh0dWVzeWR0d2ltd3FxIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODUzNDY2MTMsImV4cCI6MjEwMDkyMjYxM30.JyAVIxqougf8pTfU3RQg2fMx3xgV7qP4V2FGnymDNW0';
 
-function extractPriceFromHtml(html, strictMode = false) {
-  if (!html) return '';
-
-  // 1. JSON-LD search for price (high confidence)
-  const jsonLdMatches = [...html.matchAll(/<script[^>]+type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)];
-  for (const m of jsonLdMatches) {
-    try {
-      const data = JSON.parse(m[1]);
-      const findPrice = (obj) => {
-        if (!obj || typeof obj !== 'object') return null;
-        if (obj.price !== undefined && obj.price !== '') return obj;
-        if (Array.isArray(obj)) {
-          for (const item of obj) {
-            const p = findPrice(item);
-            if (p) return p;
-          }
-        }
-        if (obj.offers) return findPrice(obj.offers);
-        return null;
-      };
-      const found = findPrice(data);
-      if (found) {
-        const val = String(found.price);
-        const curr = found.priceCurrency === 'GBP' ? '£' : found.priceCurrency === 'EUR' ? '€' : found.priceCurrency === 'USD' ? '$' : '£';
-        const num = parseFloat(val.replace(/[^\d.]/g, ''));
-        if (!isNaN(num)) return `${curr}${num.toFixed(2)}`;
-      }
-    } catch (e) {}
-  }
-
-  // 2. Meta tag search for price (high confidence)
-  const metaPrice = html.match(/meta[^>]+property=["'](?:product|og):price:amount["'][^>]+content=["']([^"']+)["']/i) ||
-                    html.match(/meta[^>]+content=["']([^"']+)["'][^>]+property=["'](?:product|og):price:amount["']/i);
-  if (metaPrice && metaPrice[1]) {
-    const num = parseFloat(metaPrice[1]);
-    if (!isNaN(num)) return `£${num.toFixed(2)}`;
-  }
-
-  // 3. Fallback regex search — ONLY used for manual fetch, NOT for daily auto-scraper
-  //    The regex grabs any £XX.XX on the page which could be shipping, related products, etc.
-  if (!strictMode) {
-    const priceMatches = html.match(/£\s?[\d,]+(?:\.\d{2})?/g);
-    if (priceMatches && priceMatches.length > 0) {
-      const cleanNum = parseFloat(priceMatches[0].replace(/[^\d.]/g, ''));
-      if (!isNaN(cleanNum)) return `£${cleanNum.toFixed(2)}`;
-    }
-  }
-
-  return '';
-}
-
 async function runDailyPriceCheck() {
-  console.log('[Daily Scraper] Starting daily price & details verification...');
-  try {
-    const headers = {
-      'apikey': SUPABASE_ANON_KEY,
-      'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
-      'Content-Type': 'application/json'
-    };
-
-    let items = [];
-    const response = await fetch(`${SUPABASE_URL}/rest/v1/wishlist?select=*`, { headers });
-    if (response.ok) {
-      items = await response.json();
-    } else {
-      const fs = require('fs');
-      if (fs.existsSync('./wishlist.json')) {
-        items = JSON.parse(fs.readFileSync('./wishlist.json', 'utf8'));
-      }
-    }
-
-    if (!items || items.length === 0) {
-      console.log('[Daily Scraper] No items found to check.');
-      return { total: 0, updated: 0, verified: 0 };
-    }
-
-    let updatedCount = 0;
-    let verifiedCount = 0;
-    const now = Date.now();
-
-    for (const item of items) {
-      if (!item.url) continue;
-
-      try {
-        let referer = '';
-        try { referer = new URL(item.url).origin; } catch (e) {}
-
-        const pageRes = await fetch(item.url, {
-          headers: {
-            ...BROWSER_HEADERS,
-            'Referer': referer,
-          },
-          signal: AbortSignal.timeout(6000),
-        });
-
-        if (pageRes.ok) {
-          const html = await pageRes.text();
-          const scrapedPrice = extractPriceFromHtml(html, true);
-
-          const updates = {
-            last_verified: now
-          };
-
-          if (scrapedPrice && scrapedPrice !== item.price) {
-            console.log(`[Daily Scraper] Price change for "${item.name}": ${item.price || 'N/A'} -> ${scrapedPrice}`);
-            
-            let cleanNote = item.note || '';
-            let orig = item.price || scrapedPrice;
-            let hist = [];
-            
-            // Use balanced-bracket matching for nested JSON
-            const phIdx = cleanNote.indexOf('[PH:');
-            if (phIdx !== -1) {
-              const afterPH = cleanNote.substring(phIdx + 4);
-              let depth = 0;
-              let endPos = -1;
-              for (let i = 0; i < afterPH.length; i++) {
-                if (afterPH[i] === '{') depth++;
-                else if (afterPH[i] === '}') {
-                  depth--;
-                  if (depth === 0 && i + 1 < afterPH.length && afterPH[i + 1] === ']') {
-                    endPos = i + 2;
-                    break;
-                  }
-                }
-              }
-              if (endPos !== -1) {
-                const jsonStr = afterPH.substring(0, endPos - 1);
-                try {
-                  const meta = JSON.parse(jsonStr);
-                  orig = meta.orig || item.price || scrapedPrice;
-                  hist = Array.isArray(meta.hist) ? meta.hist : [];
-                } catch (e) {}
-                cleanNote = (cleanNote.substring(0, phIdx) + cleanNote.substring(phIdx + 4 + endPos)).trim();
-              }
-            }
-
-            if (hist.length === 0 && item.price) {
-              hist.push({ price: item.price, date: item.created_at || now });
-            }
-            hist.push({ price: scrapedPrice, date: now });
-
-            const phMeta = { orig, prev: item.price || '', hist };
-            updates.note = `${cleanNote} [PH:${JSON.stringify(phMeta)}]`.trim();
-            updates.price = scrapedPrice;
-            updatedCount++;
-          } else {
-            verifiedCount++;
-          }
-
-          // Update Supabase item
-          await fetch(`${SUPABASE_URL}/rest/v1/wishlist?id=eq.${item.id}`, {
-            method: 'PATCH',
-            headers,
-            body: JSON.stringify(updates)
-          });
-        }
-      } catch (err) {
-        console.warn(`[Daily Scraper] Failed to re-scrape "${item.name}":`, err.message);
-      }
-    }
-
-    console.log(`[Daily Scraper] Completed price check. Verified: ${verifiedCount}, Price Updates: ${updatedCount}`);
-    return { total: items.length, updated: updatedCount, verified: verifiedCount };
-  } catch (err) {
-    console.error('[Daily Scraper] Error running daily price check:', err.message);
-    return { error: err.message };
-  }
+  return refreshPrices({ supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_ANON_KEY });
 }
 
 // Endpoint to trigger manual or scheduled price refresh

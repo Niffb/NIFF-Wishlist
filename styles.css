@@ -2156,3 +2156,19 @@ body.is-authenticated .site-header { border-bottom: none; }
   .item-actions .btn-edit, .item-actions .btn-delete { width: 28px; height: 28px; }
 }
 .admin-badge { text-transform: none; letter-spacing: 0; font-size: 0.8rem; font-weight: 500; background: var(--bg-card); color: var(--text-secondary); border: 1px solid var(--border); padding: 0.45rem 0.8rem; border-radius: 10px; }
+
+/* Shop button (bookmarklet) */
+body:not(.is-authenticated) #shopBtnOpen { display: none !important; }
+.bookmarklet {
+  display: block;
+  text-align: center;
+  margin: 1rem 0;
+  padding: 0.9rem;
+  border: 2px dashed var(--border-hover);
+  border-radius: 12px;
+  font-weight: 600;
+  color: var(--gift);
+  text-decoration: none;
+  cursor: grab;
+}
+@media (max-width: 600px) { body.is-authenticated #shopBtnOpen { display: inline-flex; } }

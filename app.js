@@ -1298,8 +1298,35 @@
     }
 
     // Try fetching product data from multiple sources with tight timeouts
+    let lastFetchBlocked = false;
     async function fetchProductData(url) {
-        // --- Source 1: Our server-side proxy (fastest) ---
+        // --- Source 0: our scraper (Shopify JSON, structured data, Amazon, Microlink) ---
+        try {
+            const response = await fetch(`/api/scrape?url=${encodeURIComponent(url)}`, {
+                signal: AbortSignal.timeout(25000)
+            });
+            if (response.ok) {
+                const r = await response.json();
+                if (r.title || r.image || r.price) {
+                    console.log('[Scraper] /api/scrape:', r.sources, r.tried);
+                    return {
+                        source: 'scrape',
+                        blocked: r.blocked,
+                        data: {
+                            title: r.title,
+                            image: { url: r.image },
+                            price: r.confidentPrice ? r.price : '',
+                            description: r.description || '',
+                        },
+                    };
+                }
+                if (r.blocked) lastFetchBlocked = true;
+            }
+        } catch (e) {
+            console.warn('/api/scrape failed:', e.message);
+        }
+
+        // --- Source 1: Our server-side proxy ---
         try {
             const response = await fetch(`/api/fetch-page?url=${encodeURIComponent(url)}`, {
                 signal: AbortSignal.timeout(3500)
@@ -1374,6 +1401,7 @@
 
         fetchBtn.classList.add('loading');
         fetchBtn.disabled = true;
+        lastFetchBlocked = false;
         fetchPreview.classList.remove('show');
 
         const nameInput = document.getElementById('itemName');
@@ -1398,12 +1426,11 @@
             const [pageResult, imageResult, priceResult] = await Promise.allSettled([
                 fetchProductData(url),
                 fetch(`/api/search-image?q=${encodeURIComponent(searchName)}&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(6000) }).then(r => r.ok ? r.json() : null),
-                fetch(`/api/search-product?q=${encodeURIComponent(searchName)}&url=${encodeURIComponent(url)}`, { signal: AbortSignal.timeout(6000) }).then(r => r.ok ? r.json() : null)
+                Promise.resolve(null)
             ]);
 
             const fetchResult = pageResult.status === 'fulfilled' ? pageResult.value : null;
             const imgSearchData = imageResult.status === 'fulfilled' ? imageResult.value : null;
-            const priceSearchData = priceResult.status === 'fulfilled' ? priceResult.value : null;
 
             const data = fetchResult?.data || null;
             const isJunk = !data || !data.title || isJunkTitle(data.title);
@@ -1475,9 +1502,7 @@
                 }
             }
 
-            if (!detectedPrice && priceSearchData?.price) {
-                detectedPrice = priceSearchData.price;
-            }
+            // (Search-engine price guesses are no longer used: they were often wrong.)
 
             if (detectedPrice) {
                 if (!/^(?:£|€|\$)/.test(detectedPrice)) {
@@ -1505,7 +1530,9 @@
             const subLabel = finalCategory.subcategory && finalCategory.subcategory !== 'other' ? SUBCATEGORY_LABELS[finalCategory.subcategory] || finalCategory.subcategory : '';
             const catInfo = categoryLabel ? ` • ${categoryLabel}${subLabel ? ' › ' + subLabel : ''}` : '';
             const priceInfo = detectedPrice ? `Price: ${detectedPrice}` : '';
-            fetchPreviewDesc.textContent = (priceInfo || 'Product details fetched') + catInfo;
+            fetchPreviewDesc.textContent = (!fetchResult && lastFetchBlocked)
+                ? 'This shop blocked us. Use the Shop button on the product page instead.'
+                : (priceInfo || 'Product details fetched') + catInfo;
 
             fetchPreview.classList.add('show');
 
@@ -1837,7 +1864,7 @@
             ? `<div class="wish-card-note">${escapeHtml(item.note)}</div>`
             : '';
         const imageHtml = item.image
-            ? `<img class="wish-card-image" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" onerror="this.parentElement.classList.add('no-image'); this.remove();">`
+            ? `<img class="wish-card-image" src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}" referrerpolicy="no-referrer" onerror="this.parentElement.classList.add('no-image'); this.remove();">`
             : '';
         const placeholderIcon = getPlaceholderIcon(item.category);
         const subcatHtml = item.subcategory && SUBCATEGORY_LABELS[item.subcategory]
@@ -2343,6 +2370,7 @@
             closeAuthModal();
             render();
             showToast('Logged in as Admin', false);
+            processPendingAdd();
         } else {
             authMessage.textContent = 'Incorrect password.';
             authMessage.className = 'auth-message error';
@@ -2460,11 +2488,12 @@
         if (!editBtn) return;
 
         e.stopPropagation();
-        const id = editBtn.dataset.id;
-        const item = items.find(i => i.id === id);
-        if (!item) return;
+        const item = items.find(i => i.id === editBtn.dataset.id);
+        if (item) openEditModal(item);
+    });
 
-        editingItemId = id;
+    function openEditModal(item) {
+        editingItemId = item.id;
         document.getElementById('itemUrl').value = item.url || '';
         document.getElementById('itemName').value = item.name || '';
         document.getElementById('itemImage').value = item.image || '';
@@ -2483,7 +2512,7 @@
         formSubmitBtn.textContent = 'Update Item';
         document.querySelector('.modal-title').textContent = 'Edit Item';
         openModal();
-    });
+    }
 
     grid.addEventListener('click', async (e) => {
         const deleteBtn = e.target.closest('.btn-delete');
@@ -2588,82 +2617,7 @@
         });
     }
 
-    // Check if an image URL actually loads successfully
-    function validateImageUrl(url) {
-        return new Promise((resolve) => {
-            if (!url) { resolve(false); return; }
-            const img = new Image();
-            img.onload = () => resolve(img.naturalWidth > 1 && img.naturalHeight > 1);
-            img.onerror = () => resolve(false);
-            img.src = url;
-            // Timeout after 5s
-            setTimeout(() => resolve(false), 5000);
-        });
-    }
 
-    async function autoRepairMissingImages() {
-        const itemsToRepair = [];
-
-        // First pass: identify items with missing or potentially broken images
-        for (const item of items) {
-            if (!item.name || !item.url) continue;
-
-            if (!item.image) {
-                // No image at all
-                itemsToRepair.push(item);
-            } else {
-                // Has an image URL — validate it actually loads
-                const isValid = await validateImageUrl(item.image);
-                if (!isValid) {
-                    console.log(`[AutoRepair] Broken image detected for "${item.name}": ${item.image.substring(0, 60)}`);
-                    itemsToRepair.push(item);
-                }
-            }
-        }
-
-        if (itemsToRepair.length === 0) {
-            console.log('[AutoRepair] All item images are valid');
-            return;
-        }
-
-        console.log(`[AutoRepair] Attempting to recover images for ${itemsToRepair.length} item(s)`);
-        let repaired = 0;
-
-        for (const item of itemsToRepair) {
-            try {
-                const res = await fetch(`/api/search-image?q=${encodeURIComponent(item.name)}&url=${encodeURIComponent(item.url)}`, { signal: AbortSignal.timeout(6000) });
-                if (res.ok) {
-                    const json = await res.json();
-                    const candidates = json.images || [];
-                    if (json.best) candidates.unshift(json.best);
-
-                    // Try each candidate until one actually loads
-                    let foundImage = '';
-                    for (const candidate of candidates.slice(0, 5)) {
-                        const valid = await validateImageUrl(candidate);
-                        if (valid) {
-                            foundImage = candidate;
-                            break;
-                        }
-                    }
-
-                    if (foundImage) {
-                        console.log(`[AutoRepair] Recovered image for "${item.name}": ${foundImage.substring(0, 60)}`);
-                        item.image = foundImage;
-                        await updateItem(item.id, { image: foundImage });
-                        repaired++;
-                    }
-                }
-            } catch (e) {
-                console.warn(`[AutoRepair] Failed for "${item.name}":`, e.message);
-            }
-        }
-
-        if (repaired > 0) {
-            console.log(`[AutoRepair] Repaired ${repaired} image(s)`);
-            render();
-        }
-    }
 
     // --- Guest Name Modal Logic ---
     function openGuestNameModal() {
@@ -2725,7 +2679,105 @@
         });
     }
 
+    // --- Shop button (bookmarklet) ---
+    // The bookmarklet opens this page with #add=<json> ({u: url, n: name, i: image, p: price}),
+    // read in your own browser, so it works on shops that block our server.
+    let pendingAdd = null;
+
+    function urlParts(u) {
+        try {
+            const x = new URL(u);
+            return { host: x.hostname.toLowerCase().replace(/^(www\d?|m)\./, ''), path: x.pathname.toLowerCase().replace(/\/$/, '') };
+        } catch { return null; }
+    }
+
+    // Same shop, and the same path or the saved link's product id (last path segment) in the page path.
+    function sameProduct(savedUrl, pageUrl) {
+        const a = urlParts(savedUrl), b = urlParts(pageUrl);
+        if (!a || !b || a.host !== b.host) return false;
+        if (a.path === b.path) return true;
+        const id = a.path.split('/').pop();
+        return id.length >= 6 && b.path.split('/').some(seg => seg === id || seg.includes(id));
+    }
+
+    function readAddFromHash() {
+        const m = location.hash.match(/^#add=(.*)$/);
+        if (!m) return null;
+        history.replaceState(null, '', location.pathname + location.search);
+        try {
+            const d = JSON.parse(decodeURIComponent(m[1]));
+            if (!d || typeof d.u !== 'string' || !/^https?:\/\//i.test(d.u)) return null;
+            const image = typeof d.i === 'string' && /^https?:\/\//i.test(d.i) ? d.i : '';
+            return { url: d.u, name: String(d.n || '').slice(0, 150), image, price: String(d.p || '').slice(0, 30) };
+        } catch { return null; }
+    }
+
+    function showPreview(image, title, desc) {
+        fetchPreviewImg.src = image || '';
+        fetchPreviewImg.style.display = image ? 'block' : 'none';
+        fetchPreviewTitle.textContent = title;
+        fetchPreviewDesc.textContent = desc;
+        fetchPreview.classList.add('show');
+    }
+
+    function processPendingAdd() {
+        if (!pendingAdd) return;
+        if (!currentUser) {
+            showToast('Log in to add this item', false);
+            openAuthModal();
+            return;
+        }
+        const add = pendingAdd;
+        pendingAdd = null;
+
+        // Never save straight from a link: always show it in the form to confirm.
+        const existing = items.find(i => sameProduct(i.url, add.url));
+        if (existing) {
+            openEditModal(existing);
+            if (add.image) document.getElementById('itemImage').value = add.image;
+            if (add.price) document.getElementById('itemPrice').value = add.price;
+            showPreview(add.image, 'Update ' + existing.name, 'Already on your list. Press Update Item to save the new details.');
+            return;
+        }
+        openModal();
+        document.getElementById('itemUrl').value = add.url;
+        document.getElementById('itemName').value = add.name;
+        document.getElementById('itemImage').value = add.image;
+        document.getElementById('itemPrice').value = add.price;
+        const cat = detectCategory(add.url, add.name, '');
+        applyCategoryToForm(cat);
+        showPreview(add.image, add.name || 'Product details', add.price ? `Price: ${add.price}` : 'Added from the shop page');
+    }
+
+    const shopModalOverlay = document.getElementById('shopModalOverlay');
+    const bookmarkletLink = document.getElementById('bookmarkletLink');
+    let bookmarkletHref = '';
+
+    async function buildBookmarklet() {
+        if (bookmarkletHref) return bookmarkletHref;
+        const src = await (await fetch('bookmarklet.src.js')).text();
+        const code = src.replace(/^\s*\/\/.*$/gm, '').replace('__ORIGIN__', location.origin);
+        bookmarkletHref = 'javascript:' + encodeURIComponent(code);
+        return bookmarkletHref;
+    }
+
+    document.getElementById('shopBtnOpen').addEventListener('click', async () => {
+        bookmarkletLink.href = await buildBookmarklet();
+        shopModalOverlay.classList.add('open');
+    });
+    document.getElementById('shopModalClose').addEventListener('click', () => shopModalOverlay.classList.remove('open'));
+    shopModalOverlay.addEventListener('click', (e) => { if (e.target === shopModalOverlay) shopModalOverlay.classList.remove('open'); });
+    bookmarkletLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        showToast('Drag it to your bookmarks bar instead', false);
+    });
+    document.getElementById('copyBookmarkletBtn').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(await buildBookmarklet());
+        showToast('Copied. Paste it as a bookmark address', false);
+    });
+
     async function init() {
+        pendingAdd = readAddFromHash();
         items = await loadItems();
         render();
 
@@ -2733,14 +2785,14 @@
             currentUser = { email: 'Admin', id: 'admin' };
             updateAuthUI();
         }
+        const cameFromShopButton = !!pendingAdd;
+        if (cameFromShopButton) processPendingAdd();
 
         // Show guest name modal if visitor hasn't entered their name yet (and not admin)
-        if (!currentUser && !guestName) {
+        if (!currentUser && !guestName && !cameFromShopButton) {
             setTimeout(() => openGuestNameModal(), 600);
         }
 
-        // Auto-recover missing/broken images in background (slight delay to not block UI)
-        setTimeout(() => autoRepairMissingImages(), 2000);
 
         startSupabaseKeepalive();
         // Auto-sync items every 10 seconds for real-time multi-device updates

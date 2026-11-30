@@ -1,5 +1,7 @@
 {
   "framework": null,
+  "regions": ["lhr1"],
+  "functions": { "api/index.js": { "maxDuration": 60 } },
   "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
   "crons": [{ "path": "/api/refresh-prices", "schedule": "0 6 * * *" }]
 }
