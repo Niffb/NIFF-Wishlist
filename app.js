@@ -2320,8 +2320,6 @@
     authForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const password = authPasswordInput.value.trim();
-        const HARDCODED_ADMIN_PASS = 'Karamalis1310!';
-
         let authenticated = false;
 
         try {
@@ -2330,21 +2328,12 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ password })
             });
-
             if (res.ok) {
                 const data = await res.json();
                 if (data.success) authenticated = true;
-            } else {
-                // If API endpoint returns 404/405 on static hosting (e.g. GitHub Pages)
-                if (password === HARDCODED_ADMIN_PASS) {
-                    authenticated = true;
-                }
             }
         } catch (err) {
-            // Network error fallback
-            if (password === HARDCODED_ADMIN_PASS) {
-                authenticated = true;
-            }
+            console.error('Login request failed', err);
         }
 
         if (authenticated) {

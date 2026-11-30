@@ -13,10 +13,14 @@ app.use(express.static(__dirname));
 // ==========================================
 //  Admin Auth Endpoint (Password protected)
 // ==========================================
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'Karamalis1310!';
+// Set ADMIN_PASSWORD in Vercel env (or your shell for local dev). No default: login is refused without it.
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
 app.post('/api/login', (req, res) => {
-  const { password } = req.body;
+  const { password } = req.body || {};
+  if (!ADMIN_PASSWORD) {
+    return res.status(500).json({ success: false, error: 'Admin password not configured' });
+  }
   if (password === ADMIN_PASSWORD) {
     res.json({ success: true, token: 'admin-authenticated' });
   } else {
