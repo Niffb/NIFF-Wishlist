@@ -643,11 +643,16 @@ app.all('/api/refresh-prices', async (req, res) => {
   res.json({ success: true, ...result });
 });
 
-// Schedule daily check (every 24 hours) — does NOT run on startup to avoid overwriting correct prices
-setInterval(runDailyPriceCheck, 24 * 60 * 60 * 1000);
+// Export for Vercel (api/index.js); Vercel Cron calls /api/refresh-prices daily
+module.exports = app;
 
-// Start server
-app.listen(port, () => {
-  console.log(`Server running at http://localhost:${port}`);
-});
+// Local dev: `npm start` runs the server and the daily check itself
+if (require.main === module) {
+  // Schedule daily check (every 24 hours) — does NOT run on startup to avoid overwriting correct prices
+  setInterval(runDailyPriceCheck, 24 * 60 * 60 * 1000);
+
+  app.listen(port, () => {
+    console.log(`Server running at http://localhost:${port}`);
+  });
+}
 

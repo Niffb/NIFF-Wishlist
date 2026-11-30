@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "crons": [{ "path": "/api/refresh-prices", "schedule": "0 6 * * *" }]
+}
