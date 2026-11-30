@@ -6,19 +6,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description"
     content="A clean, minimal wishlist to save and manage product links across categories.">
-  <title>NIFF's WISHLIST</title>
+  <title>Niff's wishlist</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Instrument+Sans:wght@400;500;600&display=swap"
     rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#000000">
+  <meta name="theme-color" content="#EDEFF2">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="NIFF's WISHLIST">
+  <meta name="apple-mobile-web-app-title" content="Niff's wishlist">
   <link rel="apple-touch-icon" href="favicon.svg">
 </head>
 
@@ -27,18 +27,18 @@
   <!-- Header -->
   <header class="site-header">
     <div class="header-inner">
-      <h1 class="site-title">NIFF'S WISHLIST</h1>
+      <h1 class="site-title">Niff's wishlist</h1>
       <div class="wishlist-summary" id="wishlistSummary" style="display: none;">
         <span id="summaryText">0 items • £0.00</span>
       </div>
     </div>
     <div class="header-actions">
-      <button id="refreshPricesBtn" class="btn-refresh-prices" title="Check all items for daily price updates">Refresh Prices</button>
+      <button id="refreshPricesBtn" class="btn-refresh-prices" title="Check all items for daily price updates">Refresh prices</button>
       <button id="shareBtn" class="btn-share" aria-label="Share Wishlist" title="Share Wishlist">Share</button>
-      <button id="authBtn" class="btn-auth">Login</button>
+      <button id="authBtn" class="btn-auth">Log in</button>
       <div id="userDisplay" class="user-display" style="display: none;">
         <span id="userEmail"></span>
-        <button id="logoutBtn" class="btn-logout">Logout</button>
+        <button id="logoutBtn" class="btn-logout">Log out</button>
       </div>
     </div>
   </header>
@@ -55,8 +55,18 @@
       <button class="cat-tab" data-category="home">Home</button>
       <button class="cat-tab" data-category="misc">Misc</button>
       <button class="cat-tab" data-category="received" id="receivedTab" style="display: none;">Received</button>
+    </div>
+  </nav>
+
+  <!-- Filters Bar -->
+  <div class="filters-bar">
+    <div class="filters-inner">
+      <div class="search-wrapper">
+        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input type="text" id="searchInput" class="search-input" placeholder="Search" aria-label="Search the wishlist">
+      </div>
       <div class="sort-wrapper">
-        <label for="sortSelect" class="sort-label">Sort:</label>
+        <label for="sortSelect" class="sort-label visually-hidden">Sort</label>
         <select id="sortSelect" class="sort-select">
           <option value="newest">Newest</option>
           <option value="oldest">Oldest</option>
@@ -65,20 +75,10 @@
           <option value="name">Name A–Z</option>
         </select>
       </div>
-    </div>
-  </nav>
-
-  <!-- Filters Bar -->
-  <div class="filters-bar">
-    <div class="filters-inner">
-      <div class="search-wrapper">
-        <span class="search-icon">⌕</span>
-        <input type="text" id="searchInput" class="search-input" placeholder="Search wishlist...">
-      </div>
       <div class="price-filter-wrapper">
-        <label for="priceFilterSelect" class="sort-label">Price:</label>
+        <label for="priceFilterSelect" class="sort-label visually-hidden">Price</label>
         <select id="priceFilterSelect" class="sort-select">
-          <option value="all">Any Price</option>
+          <option value="all">Any price</option>
           <option value="under25">Under £25</option>
           <option value="25to50">£25 - £50</option>
           <option value="50plus">£50+</option>

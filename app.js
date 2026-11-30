@@ -1661,7 +1661,7 @@
         const currencyMatch = (filtered.find(i => i.price) || {}).price?.match(/^[^\d]/) || ['£'];
         const currency = currencyMatch[0];
         
-        summaryText.textContent = `${filtered.length} items • ${currency}${total.toFixed(2)}`;
+        summaryText.textContent = `${filtered.length} ${filtered.length === 1 ? 'item' : 'items'}, ${currency}${total.toFixed(2)} in total`;
         wishlistSummary.style.display = 'block';
     }
 
@@ -1902,18 +1902,18 @@
             } else {
                 guestClaimHtml = `
                   <button class="btn-claim-big" data-id="${item.id}">
-                    <span class="claim-big-text">I'll Get This</span>
+                    <span class="claim-big-text">I'll get this</span>
                   </button>
                 `;
             }
         }
 
-        // Price badge on image
+        // Price row (sits under the item name)
         const priceBadgeHtml = item.price
             ? `<div class="price-badge">
-                 ${dropInfo.hasDrop ? `<span class="price-badge-orig">${escapeHtml(dropInfo.origFormatted)}</span>` : ''}
                  <span class="price-badge-current">${escapeHtml(item.price)}</span>
-                 <button class="btn-price-history" data-id="${item.id}" title="View Price History" aria-label="View Price History">↗</button>
+                 ${dropInfo.hasDrop ? `<span class="price-badge-orig">${escapeHtml(dropInfo.origFormatted)}</span>` : ''}
+                 <button class="btn-price-history" data-id="${item.id}" title="Price history" aria-label="Price history">History</button>
                </div>`
             : '';
 
@@ -1930,12 +1930,12 @@
             ${imageHtml}
             ${claimedBadgeHtml}
             ${badgesHtml}
-            ${priceBadgeHtml}
             <div class="wish-card-placeholder">${placeholderIcon}</div>
           </div>
           <div class="wish-card-body">
             <h3 class="wish-card-name">${escapeHtml(item.name)}</h3>
             ${detailHtml}
+            ${priceBadgeHtml}
             <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener noreferrer" class="wish-card-url" onclick="event.stopPropagation()">
               ${displayUrl(item.url)}
             </a>
