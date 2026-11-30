@@ -2279,8 +2279,15 @@
             showToast('Re-scraping pages for price updates...', false);
 
             try {
-                const res = await fetch('/api/refresh-prices');
+                const res = await fetch('/api/refresh-prices', {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${localStorage.getItem('wishlist_admin_token') || ''}` }
+                });
                 const data = await res.json();
+                if (res.status === 401) {
+                    showToast('Log out and back in to refresh prices', false);
+                    return;
+                }
                 
                 // Reload latest items
                 items = await loadItems();
@@ -2296,7 +2303,7 @@
                 showToast('Failed to refresh prices', false);
             } finally {
                 refreshPricesBtn.classList.remove('loading');
-                refreshPricesBtn.textContent = 'Refresh Prices';
+                refreshPricesBtn.textContent = 'Refresh prices';
             }
         });
     }
@@ -2357,7 +2364,10 @@
             });
             if (res.ok) {
                 const data = await res.json();
-                if (data.success) authenticated = true;
+                if (data.success) {
+                    authenticated = true;
+                    if (data.token) localStorage.setItem('wishlist_admin_token', data.token);
+                }
             }
         } catch (err) {
             console.error('Login request failed', err);
@@ -2380,6 +2390,7 @@
 
     logoutBtn.addEventListener('click', async () => {
         localStorage.removeItem('wishlist_admin_session');
+        localStorage.removeItem('wishlist_admin_token');
         currentUser = null;
         updateAuthUI();
     });

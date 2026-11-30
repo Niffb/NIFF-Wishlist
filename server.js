@@ -1,6 +1,7 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const crypto = require('crypto');
 const { scrape } = require('./lib/scrape');
 const { safeFetch, assertPublicUrl } = require('./lib/safe-fetch');
 const { refreshPrices } = require('./lib/refresh-prices');
@@ -19,13 +20,32 @@ app.use(express.static(__dirname));
 // Set ADMIN_PASSWORD in Vercel env (or your shell for local dev). No default: login is refused without it.
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD;
 
+// Token proves the holder knew the password; changes whenever ADMIN_PASSWORD changes.
+function adminToken() {
+  return crypto.createHmac('sha256', ADMIN_PASSWORD).update('niff-wishlist-admin').digest('hex');
+}
+
+function safeEqual(a, b) {
+  const x = Buffer.from(String(a)), y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+}
+
+// Allowed callers: Vercel Cron (Bearer CRON_SECRET) or a logged-in admin (Bearer admin token).
+function isAllowedToRefresh(req) {
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!token) return false;
+  if (process.env.CRON_SECRET && safeEqual(token, process.env.CRON_SECRET)) return true;
+  return !!ADMIN_PASSWORD && safeEqual(token, adminToken());
+}
+
 app.post('/api/login', (req, res) => {
   const { password } = req.body || {};
   if (!ADMIN_PASSWORD) {
     return res.status(500).json({ success: false, error: 'Admin password not configured' });
   }
   if (password === ADMIN_PASSWORD) {
-    res.json({ success: true, token: 'admin-authenticated' });
+    res.json({ success: true, token: adminToken() });
   } else {
     res.status(401).json({ success: false, error: 'Incorrect password' });
   }
@@ -481,6 +501,7 @@ async function runDailyPriceCheck() {
 
 // Endpoint to trigger manual or scheduled price refresh
 app.all('/api/refresh-prices', async (req, res) => {
+  if (!isAllowedToRefresh(req)) return res.status(401).json({ error: 'Log in again to refresh prices' });
   const result = await runDailyPriceCheck();
   res.json({ success: true, ...result });
 });
